@@ -109,6 +109,8 @@ public class AbilityHelper {
                         damage = 1;
                     }
 
+                    boolean isAlive = entity.isEntityAlive(); // Cached that the target is alive, prior to dealing damage.
+
                     boolean causedDamage;
                     if (tool.pierceArmor() && !broken && entity instanceof EntityLivingBase) {
                         int armorValue = Math.min(20, ((EntityLivingBase) entity).getTotalArmorValue());
@@ -132,7 +134,7 @@ public class AbilityHelper {
                         tool.onEntityDamaged(player.worldObj, player, entity);
                         if (!necroticUHS || (entity instanceof IMob && entity instanceof EntityLivingBase
                                 && ((EntityLivingBase) entity).getHealth() <= 0)) {
-                            if (entity.isEntityAlive()) {
+                            if (isAlive) {
                                 int drain = toolTags.getInteger("Necrotic") * 2;
                                 if (drain > 0) player.heal(random.nextInt(drain + 1));
                             }
