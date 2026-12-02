@@ -109,7 +109,8 @@ public class AbilityHelper {
                         damage = 1;
                     }
 
-                    boolean isAlive = entity.isEntityAlive(); // Cached that the target is alive, prior to dealing damage.
+                    boolean isAlive = entity.isEntityAlive(); // Cached that the target is alive, prior to dealing
+                                                              // damage.
 
                     boolean causedDamage;
                     if (tool.pierceArmor() && !broken && entity instanceof EntityLivingBase) {
