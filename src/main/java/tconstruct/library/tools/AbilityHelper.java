@@ -191,7 +191,7 @@ public class AbilityHelper {
                         if (causedDamage) processFiery(player, entity, toolTags);
                     }
 
-                    if (player instanceof EntityPlayer) ((EntityPlayer) player).addExhaustion(0.3F);
+                    if (causedDamage && player instanceof EntityPlayer) ((EntityPlayer) player).addExhaustion(0.3F);
                     return causedDamage;
                 }
             }
