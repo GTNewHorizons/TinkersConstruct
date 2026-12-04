@@ -21,6 +21,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.Constants;
 
 import cpw.mods.fml.common.network.ByteBufUtils;
 import cpw.mods.fml.common.registry.IEntityAdditionalSpawnData;
@@ -662,7 +663,7 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
         }
 
         // Owner restoration
-        if (tags.hasKey("OwnerUUIDMost", 99)) {
+        if (tags.hasKey("OwnerUUIDMost", Constants.NBT.TAG_LONG)) {
             this.ownerUUID = new UUID(tags.getLong("OwnerUUIDMost"), tags.getLong("OwnerUUIDLeast"));
         }
 
