@@ -616,17 +616,11 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
     /** NBT stuff **/
     @Override
     public void writeEntityToNBT(NBTTagCompound tags) {
-        // vanilla
-        tags.setShort("xTile", (short) this.field_145791_d);
-        tags.setShort("yTile", (short) this.field_145792_e);
-        tags.setShort("zTile", (short) this.field_145789_f);
-        tags.setShort("life", (short) this.ticksInGround);
-        tags.setByte("inTile", (byte) Block.getIdFromBlock(this.field_145790_g));
-        tags.setByte("inData", (byte) this.inData);
-        tags.setByte("shake", (byte) this.arrowShake);
-        tags.setByte("inGround", (byte) (this.inGround ? 1 : 0));
-        tags.setByte("pickup", (byte) this.canBePickedUp);
-        tags.setDouble("damage", this.damage);
+        super.writeEntityToNBT(tags);
+
+        tags.setTag("Throwable", this.returnStack.writeToNBT(new NBTTagCompound()));
+        tags.setByte("onGround", (byte) (onGround ? 1 : 0));
+        // tags.setBoolean("Retrieval", doNotRetrieve);
 
         // Owner restoration
         UUID uuid = this.shootingEntity != null ? this.shootingEntity.getUniqueID() : this.ownerUUID;
@@ -634,40 +628,12 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
             tags.setLong("OwnerUUIDMost", uuid.getMostSignificantBits());
             tags.setLong("OwnerUUIDLeast", uuid.getLeastSignificantBits());
         }
-
-        // TiC
-        tags.setTag("Throwable", this.returnStack.writeToNBT(new NBTTagCompound()));
-        tags.setByte("onGround", (byte) (onGround ? 1 : 0));
-        // tags.setBoolean("Retrieval", doNotRetrieve);
     }
 
     @Override
     public void readEntityFromNBT(NBTTagCompound tags) {
-        // vanilla
-        this.field_145791_d = tags.getShort("xTile");
-        this.field_145792_e = tags.getShort("yTile");
-        this.field_145789_f = tags.getShort("zTile");
-        this.ticksInGround = tags.getShort("life");
-        this.field_145790_g = Block.getBlockById(tags.getByte("inTile") & 255);
-        this.inData = tags.getByte("inData") & 255;
-        this.arrowShake = tags.getByte("shake") & 255;
-        this.inGround = tags.getByte("inGround") == 1;
-        if (tags.hasKey("damage", 99)) {
-            this.damage = tags.getDouble("damage");
-        }
+        super.readEntityFromNBT(tags);
 
-        if (tags.hasKey("pickup", 99)) {
-            this.canBePickedUp = tags.getByte("pickup");
-        } else if (tags.hasKey("player", 99)) {
-            this.canBePickedUp = tags.getBoolean("player") ? 1 : 0;
-        }
-
-        // Owner restoration
-        if (tags.hasKey("OwnerUUIDMost", Constants.NBT.TAG_LONG)) {
-            this.ownerUUID = new UUID(tags.getLong("OwnerUUIDMost"), tags.getLong("OwnerUUIDLeast"));
-        }
-
-        // TiC
         this.returnStack = ItemStack.loadItemStackFromNBT(tags.getCompoundTag("Throwable"));
         onGround = tags.getByte("onGround") == 1;
         // doNotRetrieve = tags.getBoolean("Retrieval");
@@ -675,6 +641,11 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
         // ensure that nothing can crash because something went wrong in the world...
         if (this.returnStack == null || !(this.returnStack.getItem() instanceof ToolCore)) {
             this.setDead();
+        }
+
+        // Owner restoration
+        if (tags.hasKey("OwnerUUIDMost", Constants.NBT.TAG_LONG)) {
+            this.ownerUUID = new UUID(tags.getLong("OwnerUUIDMost"), tags.getLong("OwnerUUIDLeast"));
         }
     }
 
