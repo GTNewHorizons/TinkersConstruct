@@ -41,9 +41,9 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
     public static final String stoneSound = Reference.resource("stoneHit");
 
     public ItemStack returnStack;
-
     public boolean bounceOnNoDamage = true;
     public boolean defused = false; // if this is true it wont hit any entities anymore
+    private UUID ownerUUID;
 
     public ProjectileBase(World world) {
         super(world);
@@ -226,10 +226,10 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
 
         // Owner player restoration
         if (!this.worldObj.isRemote && this.shootingEntity == null && this.ownerUUID != null) {
-            Entity entity = this.worldObj.func_152378_a(this.ownerUUID);
-
-            if (entity != null) {
-                this.shootingEntity = entity;
+            // func_152378_a = get player by uuid
+            final EntityPlayer player = this.worldObj.func_152378_a(this.ownerUUID);
+            if (player != null) {
+                this.shootingEntity = player;
                 this.ownerUUID = null;
             }
         }
@@ -611,8 +611,6 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
         }
     }
 
-    private UUID ownerUUID;
-
     /** NBT stuff **/
     @Override
     public void writeEntityToNBT(NBTTagCompound tags) {
@@ -644,7 +642,8 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
         }
 
         // Owner restoration
-        if (tags.hasKey("OwnerUUIDMost", Constants.NBT.TAG_LONG)) {
+        if (tags.hasKey("OwnerUUIDMost", Constants.NBT.TAG_LONG)
+                && tags.hasKey("OwnerUUIDLeast", Constants.NBT.TAG_LONG)) {
             this.ownerUUID = new UUID(tags.getLong("OwnerUUIDMost"), tags.getLong("OwnerUUIDLeast"));
         }
     }
