@@ -1,6 +1,7 @@
 package tconstruct.items.tools;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -103,11 +104,14 @@ public class LumberAxe extends AOEHarvestTool {
 
         if (wood == null) return super.onBlockStartBreak(stack, x, y, z, player);
 
-        if (wood.isWood(world, x, y, z) || wood.getMaterial() == Material.sponge) if (detectTree(world, x, y, z)) {
+        Set<ChunkPosition> tree = wood.isWood(world, x, y, z) || wood.getMaterial() == Material.sponge
+                ? findTree(world, x, y, z)
+                : null;
+        if (tree != null) {
             // The server fells the tree and sends the block changes. A second task on the client would run on the
             // server thread in singleplayer, reading the client world from the wrong thread.
             if (!world.isRemote) {
-                TreeChopTask chopper = new TreeChopTask(this, stack, new ChunkPosition(x, y, z), player, 128);
+                TreeChopTask chopper = new TreeChopTask(this, stack, new ChunkPosition(x, y, z), tree, player, 128);
                 try {
                     FMLCommonHandler.instance().bus().register(chopper);
                 } catch (LinkageError l) {
@@ -123,6 +127,15 @@ public class LumberAxe extends AOEHarvestTool {
     }
 
     public static boolean detectTree(World world, int pX, int pY, int pZ) {
+        return findTree(world, pX, pY, pZ) != null;
+    }
+
+    /**
+     * Finds the logs connected to the given one: those next to each log, on its layer and the one above.
+     *
+     * @return the logs, or null if they are not a tree (no logs, or fewer than 5 leaves around the topmost one)
+     */
+    public static Set<ChunkPosition> findTree(World world, int pX, int pY, int pZ) {
         Stack<ChunkPosition> candidates = new Stack<>();
         Set<ChunkPosition> wood = new HashSet<>();
         Set<ChunkPosition> nonWood = new HashSet<>();
@@ -162,7 +175,7 @@ public class LumberAxe extends AOEHarvestTool {
 
         // not even one match, so there were no logs.
         if (wood.isEmpty()) {
-            return false;
+            return null;
         }
 
         ChunkPosition topmost = Collections.max(wood, Comparator.comparingInt((ChunkPosition a) -> a.chunkPosY));
@@ -180,7 +193,7 @@ public class LumberAxe extends AOEHarvestTool {
                     Block leaf = world.getBlock(xPos, yPos, zPos);
                     if (leaf != null && leaf.isLeaves(world, xPos, yPos, zPos)) {
                         if (++leaves >= 5) {
-                            return true;
+                            return wood;
                         }
                     }
                 }
@@ -188,7 +201,7 @@ public class LumberAxe extends AOEHarvestTool {
         }
 
         // not enough leaves. sorreh
-        return false;
+        return null;
     }
 
     public static class TreeChopTask {
@@ -212,6 +225,31 @@ public class LumberAxe extends AOEHarvestTool {
             this.blocksPerTick = blocksPerTick;
 
             this.blocks = findLogs(start);
+        }
+
+        /**
+         * Chops the logs {@link #findTree} found, so the tree is not searched a second time.
+         *
+         * @param start the log that was hit; within a layer, the logs nearest to it are chopped first
+         */
+        public TreeChopTask(AOEHarvestTool tool, ItemStack stack, ChunkPosition start, Collection<ChunkPosition> tree,
+                EntityPlayer player, int blocksPerTick) {
+            this.world = player.getEntityWorld();
+            this.player = player;
+            this.tool = tool;
+            this.stack = stack;
+            this.blocksPerTick = blocksPerTick;
+
+            List<ChunkPosition> logs = new ArrayList<>(tree.size());
+            for (ChunkPosition pos : tree) {
+                if (isChoppable(pos.chunkPosX, pos.chunkPosY, pos.chunkPosZ)) {
+                    logs.add(pos);
+                }
+            }
+            logs.sort(
+                    Comparator.comparingInt((ChunkPosition p) -> -p.chunkPosY).thenComparingInt(
+                            p -> Math.abs(p.chunkPosX - start.chunkPosX) + Math.abs(p.chunkPosZ - start.chunkPosZ)));
+            this.blocks = logs;
         }
 
         /**
