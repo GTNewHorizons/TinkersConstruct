@@ -1,8 +1,10 @@
 package tconstruct.items.tools;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Queue;
 import java.util.Set;
 import java.util.Stack;
@@ -102,12 +104,16 @@ public class LumberAxe extends AOEHarvestTool {
         if (wood == null) return super.onBlockStartBreak(stack, x, y, z, player);
 
         if (wood.isWood(world, x, y, z) || wood.getMaterial() == Material.sponge) if (detectTree(world, x, y, z)) {
-            TreeChopTask chopper = new TreeChopTask(this, stack, new ChunkPosition(x, y, z), player, 128);
-            try {
-                FMLCommonHandler.instance().bus().register(chopper);
-            } catch (LinkageError l) {
-                PlayerUtils.sendChatMessage(player, "Well, that's embarrassing, you missed!");
-                FMLLog.warning("Unable to spawn TreeChopTask due to LinkageError");
+            // The server fells the tree and sends the block changes. A second task on the client would run on the
+            // server thread in singleplayer, reading the client world from the wrong thread.
+            if (!world.isRemote) {
+                TreeChopTask chopper = new TreeChopTask(this, stack, new ChunkPosition(x, y, z), player, 128);
+                try {
+                    FMLCommonHandler.instance().bus().register(chopper);
+                } catch (LinkageError l) {
+                    PlayerUtils.sendChatMessage(player, "Well, that's embarrassing, you missed!");
+                    FMLLog.warning("Unable to spawn TreeChopTask due to LinkageError");
+                }
             }
             // custom block breaking code, don't call vanilla code
             return true;
@@ -193,8 +199,9 @@ public class LumberAxe extends AOEHarvestTool {
         public final ItemStack stack;
         public final int blocksPerTick;
 
-        public Queue<ChunkPosition> blocks = Lists.newLinkedList();
-        public Set<ChunkPosition> visited = new THashSet<>();
+        /** The logs of the tree, highest first, so an interrupted chop leaves a stump and not a floating top. */
+        public final List<ChunkPosition> blocks;
+        private int next = 0;
 
         public TreeChopTask(AOEHarvestTool tool, ItemStack stack, ChunkPosition start, EntityPlayer player,
                 int blocksPerTick) {
@@ -204,14 +211,50 @@ public class LumberAxe extends AOEHarvestTool {
             this.stack = stack;
             this.blocksPerTick = blocksPerTick;
 
-            this.blocks.add(start);
+            this.blocks = findLogs(start);
         }
 
-        private void queueCoordinate(int x, int y, int z) {
-            ChunkPosition pos = new ChunkPosition(x, y, z);
-            if (!visited.contains(pos)) {
-                blocks.add(pos);
+        /**
+         * Finds every log of the tree from the one that was hit: the logs next to each log, on its layer and the one
+         * above. These are the same logs the chop used to reach while breaking upward.
+         */
+        private List<ChunkPosition> findLogs(ChunkPosition start) {
+            List<ChunkPosition> logs = new ArrayList<>();
+            Set<ChunkPosition> visited = new THashSet<>();
+            Queue<ChunkPosition> queue = Lists.newLinkedList();
+            queue.add(start);
+
+            while (!queue.isEmpty()) {
+                ChunkPosition pos = queue.remove();
+                if (!visited.add(pos)) {
+                    continue;
+                }
+                int x = pos.chunkPosX, y = pos.chunkPosY, z = pos.chunkPosZ;
+                if (!isChoppable(x, y, z)) {
+                    continue;
+                }
+                logs.add(pos);
+
+                for (int offX = 0; offX < 3; offX++) {
+                    for (int offY = 0; offY < 2; offY++) {
+                        for (int offZ = 0; offZ < 3; offZ++) {
+                            ChunkPosition neighbour = new ChunkPosition(x - 1 + offX, y + offY, z - 1 + offZ);
+                            if (!visited.contains(neighbour)) {
+                                queue.add(neighbour);
+                            }
+                        }
+                    }
+                }
             }
+
+            // Highest layer first. The sort is stable, so within a layer the logs nearest the trunk still go first.
+            logs.sort(Comparator.comparingInt((ChunkPosition p) -> p.chunkPosY).reversed());
+            return logs;
+        }
+
+        private boolean isChoppable(int x, int y, int z) {
+            Block block = world.getBlock(x, y, z);
+            return block.isWood(world, x, y, z) && tool.isEffective(block, world.getBlockMetadata(x, y, z));
         }
 
         @SubscribeEvent
@@ -238,32 +281,17 @@ public class LumberAxe extends AOEHarvestTool {
             ChunkPosition pos;
             while (left > 0) {
                 // completely done or can't do our job anymore?!
-                if (blocks.isEmpty() || tags.getBoolean("Broken")) {
+                if (next >= blocks.size() || tags.getBoolean("Broken")) {
                     finish();
                     return;
                 }
 
-                pos = blocks.remove();
-                if (!visited.add(pos)) {
-                    continue;
-                }
+                pos = blocks.get(next++);
                 int x = pos.chunkPosX, y = pos.chunkPosY, z = pos.chunkPosZ;
 
-                Block block = world.getBlock(x, y, z);
-                int meta = world.getBlockMetadata(x, y, z);
-
-                // can we harvest the block and is effective?
-                if (!block.isWood(world, x, y, z) || !tool.isEffective(block, meta)) {
+                // the log may have been broken or replaced since the tree was scanned
+                if (!isChoppable(x, y, z)) {
                     continue;
-                }
-
-                // add the current layer and above
-                for (int offX = 0; offX < 3; offX++) {
-                    for (int offY = 0; offY < 2; offY++) {
-                        for (int offZ = 0; offZ < 3; offZ++) {
-                            queueCoordinate(x - 1 + offX, y + offY, z - 1 + offZ);
-                        }
-                    }
                 }
 
                 // break it, wooo!
