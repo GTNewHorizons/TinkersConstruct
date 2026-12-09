@@ -108,8 +108,7 @@ public class LumberAxe extends AOEHarvestTool {
                 ? findTree(world, x, y, z)
                 : null;
         if (tree != null) {
-            // The server fells the tree and sends the block changes. A second task on the client would run on the
-            // server thread in singleplayer, reading the client world from the wrong thread.
+            // server only: in singleplayer a client task ran on the server thread
             if (!world.isRemote) {
                 TreeChopTask chopper = new TreeChopTask(this, stack, new ChunkPosition(x, y, z), tree, player, 128);
                 try {
@@ -130,11 +129,7 @@ public class LumberAxe extends AOEHarvestTool {
         return findTree(world, pX, pY, pZ) != null;
     }
 
-    /**
-     * Finds the logs connected to the given one: those next to each log, on its layer and the one above.
-     *
-     * @return the logs, or null if they are not a tree (no logs, or fewer than 5 leaves around the topmost one)
-     */
+    /** Returns the connected logs, or null if they are not a tree. */
     public static Set<ChunkPosition> findTree(World world, int pX, int pY, int pZ) {
         Stack<ChunkPosition> candidates = new Stack<>();
         Set<ChunkPosition> wood = new HashSet<>();
@@ -212,7 +207,6 @@ public class LumberAxe extends AOEHarvestTool {
         public final ItemStack stack;
         public final int blocksPerTick;
 
-        /** The logs of the tree, highest first, so an interrupted chop leaves a stump and not a floating top. */
         public final List<ChunkPosition> blocks;
         private int next = 0;
 
@@ -227,11 +221,6 @@ public class LumberAxe extends AOEHarvestTool {
             this.blocks = findLogs(start);
         }
 
-        /**
-         * Chops the logs {@link #findTree} found, so the tree is not searched a second time.
-         *
-         * @param start the log that was hit; within a layer, the logs nearest to it are chopped first
-         */
         public TreeChopTask(AOEHarvestTool tool, ItemStack stack, ChunkPosition start, Collection<ChunkPosition> tree,
                 EntityPlayer player, int blocksPerTick) {
             this.world = player.getEntityWorld();
@@ -252,10 +241,6 @@ public class LumberAxe extends AOEHarvestTool {
             this.blocks = logs;
         }
 
-        /**
-         * Finds every log of the tree from the one that was hit: the logs next to each log, on its layer and the one
-         * above. These are the same logs the chop used to reach while breaking upward.
-         */
         private List<ChunkPosition> findLogs(ChunkPosition start) {
             List<ChunkPosition> logs = new ArrayList<>();
             Set<ChunkPosition> visited = new THashSet<>();
@@ -285,7 +270,7 @@ public class LumberAxe extends AOEHarvestTool {
                 }
             }
 
-            // Highest layer first. The sort is stable, so within a layer the logs nearest the trunk still go first.
+            // highest layer first
             logs.sort(Comparator.comparingInt((ChunkPosition p) -> p.chunkPosY).reversed());
             return logs;
         }
@@ -327,7 +312,7 @@ public class LumberAxe extends AOEHarvestTool {
                 pos = blocks.get(next++);
                 int x = pos.chunkPosX, y = pos.chunkPosY, z = pos.chunkPosZ;
 
-                // the log may have been broken or replaced since the tree was scanned
+                // may have changed since the scan
                 if (!isChoppable(x, y, z)) {
                     continue;
                 }
