@@ -1,11 +1,17 @@
 package tconstruct.items.tools;
 
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.Stack;
+import java.util.WeakHashMap;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -101,13 +107,28 @@ public class LumberAxe extends AOEHarvestTool {
 
         if (wood == null) return super.onBlockStartBreak(stack, x, y, z, player);
 
-        if (wood.isWood(world, x, y, z) || wood.getMaterial() == Material.sponge) if (detectTree(world, x, y, z)) {
-            TreeChopTask chopper = new TreeChopTask(this, stack, new ChunkPosition(x, y, z), player, 128);
-            try {
-                FMLCommonHandler.instance().bus().register(chopper);
-            } catch (LinkageError l) {
-                PlayerUtils.sendChatMessage(player, "Well, that's embarrassing, you missed!");
-                FMLLog.warning("Unable to spawn TreeChopTask due to LinkageError");
+        Set<ChunkPosition> tree = null;
+        if (wood.isWood(world, x, y, z) || wood.getMaterial() == Material.sponge) {
+            tree = findTree(world, x, y, z);
+            // the rest of a tree we could not finish has no leaves on top anymore
+            if (tree == null && !world.isRemote) {
+                Map<ChunkPosition, Long> unfinished = unfinished(world);
+                if (unfinished.containsKey(new ChunkPosition(x, y, z))) {
+                    tree = findTree(world, x, y, z, false);
+                    tree.retainAll(unfinished.keySet());
+                }
+            }
+        }
+        if (tree != null) {
+            // server only: in singleplayer a client task ran on the server thread
+            if (!world.isRemote) {
+                TreeChopTask chopper = new TreeChopTask(this, stack, new ChunkPosition(x, y, z), tree, player, 128);
+                try {
+                    FMLCommonHandler.instance().bus().register(chopper);
+                } catch (LinkageError l) {
+                    PlayerUtils.sendChatMessage(player, "Well, that's embarrassing, you missed!");
+                    FMLLog.warning("Unable to spawn TreeChopTask due to LinkageError");
+                }
             }
             // custom block breaking code, don't call vanilla code
             return true;
@@ -117,6 +138,26 @@ public class LumberAxe extends AOEHarvestTool {
     }
 
     public static boolean detectTree(World world, int pX, int pY, int pZ) {
+        return findTree(world, pX, pY, pZ) != null;
+    }
+
+    /** Logs left when a chop stopped early, with the world time to forget them at. Server thread only. */
+    private static final Map<World, Map<ChunkPosition, Long>> unfinishedLogs = new WeakHashMap<>();
+    private static final int FORGET_AFTER_TICKS = 6000; // 5 minutes
+
+    private static Map<ChunkPosition, Long> unfinished(World world) {
+        Map<ChunkPosition, Long> logs = unfinishedLogs.computeIfAbsent(world, w -> new HashMap<>());
+        long now = world.getTotalWorldTime();
+        logs.values().removeIf(forgetAt -> forgetAt < now);
+        return logs;
+    }
+
+    public static Set<ChunkPosition> findTree(World world, int pX, int pY, int pZ) {
+        return findTree(world, pX, pY, pZ, true);
+    }
+
+    /** Returns the connected logs, or null if they are not a tree. */
+    public static Set<ChunkPosition> findTree(World world, int pX, int pY, int pZ, boolean needLeaves) {
         Stack<ChunkPosition> candidates = new Stack<>();
         Set<ChunkPosition> wood = new HashSet<>();
         Set<ChunkPosition> nonWood = new HashSet<>();
@@ -156,7 +197,10 @@ public class LumberAxe extends AOEHarvestTool {
 
         // not even one match, so there were no logs.
         if (wood.isEmpty()) {
-            return false;
+            return null;
+        }
+        if (!needLeaves) {
+            return wood;
         }
 
         ChunkPosition topmost = Collections.max(wood, Comparator.comparingInt((ChunkPosition a) -> a.chunkPosY));
@@ -174,7 +218,7 @@ public class LumberAxe extends AOEHarvestTool {
                     Block leaf = world.getBlock(xPos, yPos, zPos);
                     if (leaf != null && leaf.isLeaves(world, xPos, yPos, zPos)) {
                         if (++leaves >= 5) {
-                            return true;
+                            return wood;
                         }
                     }
                 }
@@ -182,7 +226,7 @@ public class LumberAxe extends AOEHarvestTool {
         }
 
         // not enough leaves. sorreh
-        return false;
+        return null;
     }
 
     public static class TreeChopTask {
@@ -193,8 +237,8 @@ public class LumberAxe extends AOEHarvestTool {
         public final ItemStack stack;
         public final int blocksPerTick;
 
-        public Queue<ChunkPosition> blocks = Lists.newLinkedList();
-        public Set<ChunkPosition> visited = new THashSet<>();
+        public final List<ChunkPosition> blocks;
+        private int next = 0;
 
         public TreeChopTask(AOEHarvestTool tool, ItemStack stack, ChunkPosition start, EntityPlayer player,
                 int blocksPerTick) {
@@ -204,14 +248,67 @@ public class LumberAxe extends AOEHarvestTool {
             this.stack = stack;
             this.blocksPerTick = blocksPerTick;
 
-            this.blocks.add(start);
+            this.blocks = findLogs(start);
         }
 
-        private void queueCoordinate(int x, int y, int z) {
-            ChunkPosition pos = new ChunkPosition(x, y, z);
-            if (!visited.contains(pos)) {
-                blocks.add(pos);
+        public TreeChopTask(AOEHarvestTool tool, ItemStack stack, ChunkPosition start, Collection<ChunkPosition> tree,
+                EntityPlayer player, int blocksPerTick) {
+            this.world = player.getEntityWorld();
+            this.player = player;
+            this.tool = tool;
+            this.stack = stack;
+            this.blocksPerTick = blocksPerTick;
+
+            List<ChunkPosition> logs = new ArrayList<>(tree.size());
+            for (ChunkPosition pos : tree) {
+                if (isChoppable(pos.chunkPosX, pos.chunkPosY, pos.chunkPosZ)) {
+                    logs.add(pos);
+                }
             }
+            logs.sort(
+                    Comparator.comparingInt((ChunkPosition p) -> -p.chunkPosY).thenComparingInt(
+                            p -> Math.abs(p.chunkPosX - start.chunkPosX) + Math.abs(p.chunkPosZ - start.chunkPosZ)));
+            this.blocks = logs;
+            unfinished(world).keySet().removeAll(logs);
+        }
+
+        private List<ChunkPosition> findLogs(ChunkPosition start) {
+            List<ChunkPosition> logs = new ArrayList<>();
+            Set<ChunkPosition> visited = new THashSet<>();
+            Queue<ChunkPosition> queue = Lists.newLinkedList();
+            queue.add(start);
+
+            while (!queue.isEmpty()) {
+                ChunkPosition pos = queue.remove();
+                if (!visited.add(pos)) {
+                    continue;
+                }
+                int x = pos.chunkPosX, y = pos.chunkPosY, z = pos.chunkPosZ;
+                if (!isChoppable(x, y, z)) {
+                    continue;
+                }
+                logs.add(pos);
+
+                for (int offX = 0; offX < 3; offX++) {
+                    for (int offY = 0; offY < 2; offY++) {
+                        for (int offZ = 0; offZ < 3; offZ++) {
+                            ChunkPosition neighbour = new ChunkPosition(x - 1 + offX, y + offY, z - 1 + offZ);
+                            if (!visited.contains(neighbour)) {
+                                queue.add(neighbour);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // highest layer first
+            logs.sort(Comparator.comparingInt((ChunkPosition p) -> p.chunkPosY).reversed());
+            return logs;
+        }
+
+        private boolean isChoppable(int x, int y, int z) {
+            Block block = world.getBlock(x, y, z);
+            return block.isWood(world, x, y, z) && tool.isEffective(block, world.getBlockMetadata(x, y, z));
         }
 
         @SubscribeEvent
@@ -238,32 +335,17 @@ public class LumberAxe extends AOEHarvestTool {
             ChunkPosition pos;
             while (left > 0) {
                 // completely done or can't do our job anymore?!
-                if (blocks.isEmpty() || tags.getBoolean("Broken")) {
+                if (next >= blocks.size() || tags.getBoolean("Broken")) {
                     finish();
                     return;
                 }
 
-                pos = blocks.remove();
-                if (!visited.add(pos)) {
-                    continue;
-                }
+                pos = blocks.get(next++);
                 int x = pos.chunkPosX, y = pos.chunkPosY, z = pos.chunkPosZ;
 
-                Block block = world.getBlock(x, y, z);
-                int meta = world.getBlockMetadata(x, y, z);
-
-                // can we harvest the block and is effective?
-                if (!block.isWood(world, x, y, z) || !tool.isEffective(block, meta)) {
+                // may have changed since the scan
+                if (!isChoppable(x, y, z)) {
                     continue;
-                }
-
-                // add the current layer and above
-                for (int offX = 0; offX < 3; offX++) {
-                    for (int offY = 0; offY < 2; offY++) {
-                        for (int offZ = 0; offZ < 3; offZ++) {
-                            queueCoordinate(x - 1 + offX, y + offY, z - 1 + offZ);
-                        }
-                    }
                 }
 
                 // break it, wooo!
@@ -282,6 +364,15 @@ public class LumberAxe extends AOEHarvestTool {
         private void finish() {
             // goodbye cruel world
             FMLCommonHandler.instance().bus().unregister(this);
+
+            // remember what is left (tool broke or was switched), so it can still be chopped
+            Map<ChunkPosition, Long> unfinished = unfinished(world);
+            long forgetAt = world.getTotalWorldTime() + FORGET_AFTER_TICKS;
+            for (ChunkPosition pos : blocks.subList(Math.min(next, blocks.size()), blocks.size())) {
+                if (isChoppable(pos.chunkPosX, pos.chunkPosY, pos.chunkPosZ)) {
+                    unfinished.put(pos, forgetAt);
+                }
+            }
         }
     }
 
