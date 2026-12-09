@@ -4,11 +4,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.Stack;
+import java.util.WeakHashMap;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -104,9 +107,18 @@ public class LumberAxe extends AOEHarvestTool {
 
         if (wood == null) return super.onBlockStartBreak(stack, x, y, z, player);
 
-        Set<ChunkPosition> tree = wood.isWood(world, x, y, z) || wood.getMaterial() == Material.sponge
-                ? findTree(world, x, y, z)
-                : null;
+        Set<ChunkPosition> tree = null;
+        if (wood.isWood(world, x, y, z) || wood.getMaterial() == Material.sponge) {
+            tree = findTree(world, x, y, z);
+            // the rest of a tree we could not finish has no leaves on top anymore
+            if (tree == null && !world.isRemote) {
+                Map<ChunkPosition, Long> unfinished = unfinished(world);
+                if (unfinished.containsKey(new ChunkPosition(x, y, z))) {
+                    tree = findTree(world, x, y, z, false);
+                    tree.retainAll(unfinished.keySet());
+                }
+            }
+        }
         if (tree != null) {
             // server only: in singleplayer a client task ran on the server thread
             if (!world.isRemote) {
@@ -129,8 +141,23 @@ public class LumberAxe extends AOEHarvestTool {
         return findTree(world, pX, pY, pZ) != null;
     }
 
-    /** Returns the connected logs, or null if they are not a tree. */
+    /** Logs left when a chop stopped early, with the world time to forget them at. Server thread only. */
+    private static final Map<World, Map<ChunkPosition, Long>> unfinishedLogs = new WeakHashMap<>();
+    private static final int FORGET_AFTER_TICKS = 6000; // 5 minutes
+
+    private static Map<ChunkPosition, Long> unfinished(World world) {
+        Map<ChunkPosition, Long> logs = unfinishedLogs.computeIfAbsent(world, w -> new HashMap<>());
+        long now = world.getTotalWorldTime();
+        logs.values().removeIf(forgetAt -> forgetAt < now);
+        return logs;
+    }
+
     public static Set<ChunkPosition> findTree(World world, int pX, int pY, int pZ) {
+        return findTree(world, pX, pY, pZ, true);
+    }
+
+    /** Returns the connected logs, or null if they are not a tree. */
+    public static Set<ChunkPosition> findTree(World world, int pX, int pY, int pZ, boolean needLeaves) {
         Stack<ChunkPosition> candidates = new Stack<>();
         Set<ChunkPosition> wood = new HashSet<>();
         Set<ChunkPosition> nonWood = new HashSet<>();
@@ -171,6 +198,9 @@ public class LumberAxe extends AOEHarvestTool {
         // not even one match, so there were no logs.
         if (wood.isEmpty()) {
             return null;
+        }
+        if (!needLeaves) {
+            return wood;
         }
 
         ChunkPosition topmost = Collections.max(wood, Comparator.comparingInt((ChunkPosition a) -> a.chunkPosY));
@@ -239,6 +269,7 @@ public class LumberAxe extends AOEHarvestTool {
                     Comparator.comparingInt((ChunkPosition p) -> -p.chunkPosY).thenComparingInt(
                             p -> Math.abs(p.chunkPosX - start.chunkPosX) + Math.abs(p.chunkPosZ - start.chunkPosZ)));
             this.blocks = logs;
+            unfinished(world).keySet().removeAll(logs);
         }
 
         private List<ChunkPosition> findLogs(ChunkPosition start) {
@@ -333,6 +364,15 @@ public class LumberAxe extends AOEHarvestTool {
         private void finish() {
             // goodbye cruel world
             FMLCommonHandler.instance().bus().unregister(this);
+
+            // remember what is left (tool broke or was switched), so it can still be chopped
+            Map<ChunkPosition, Long> unfinished = unfinished(world);
+            long forgetAt = world.getTotalWorldTime() + FORGET_AFTER_TICKS;
+            for (ChunkPosition pos : blocks.subList(Math.min(next, blocks.size()), blocks.size())) {
+                if (isChoppable(pos.chunkPosX, pos.chunkPosY, pos.chunkPosZ)) {
+                    unfinished.put(pos, forgetAt);
+                }
+            }
         }
     }
 
