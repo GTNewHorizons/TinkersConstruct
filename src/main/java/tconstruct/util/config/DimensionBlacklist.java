@@ -34,17 +34,20 @@ public class DimensionBlacklist {
     }
 
     public static boolean isDimInBlacklist(int dim) {
+        if (dim < 0) return false;
+        if (dim == 0) return PHConstruct.slimeIslGenDim0;
+
+        if (PHConstruct.slimeIslGenDim0Only) {
+            return false;
+        }
+
         if (PHConstruct.slimeIslUseWhiteList) {
             for (int whitelistedDim : PHConstruct.cfgDimWhiteList) {
                 if (whitelistedDim == dim) return true;
             }
             return false;
         }
-        if (dim < 0) return false;
-        if (dim == 0) return PHConstruct.slimeIslGenDim0;
-        if (PHConstruct.slimeIslGenDim0Only) {
-            return false;
-        }
+
         for (Integer blacklistedDim : blacklistedDims) {
             if (blacklistedDim == dim) return false;
         }
