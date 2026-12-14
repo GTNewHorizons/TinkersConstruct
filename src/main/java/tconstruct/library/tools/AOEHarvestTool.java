@@ -8,6 +8,7 @@ import net.minecraft.util.MathHelper;
 
 import tconstruct.library.util.AoEExclusionList;
 import tconstruct.library.util.BlockSideHitListener;
+import tconstruct.util.config.PHConstruct;
 
 public abstract class AOEHarvestTool extends HarvestTool {
 
@@ -44,8 +45,8 @@ public abstract class AOEHarvestTool extends HarvestTool {
 
         int sideHit = BlockSideHitListener.getSideHit(player);
 
-        // Width++ expands horizontally by 1 on each side; Height++ adds +2 height (centered on floor/ceiling,
-        // shifted upward on walls so eye-level mining keeps the tunnel floor aligned with the player's feet).
+        // Width++ expands horizontally by 1 on each side; Height++ adds +2 height (centered by default, or shifted
+        // upward on walls when configured so eye-level mining keeps the tunnel floor aligned with the player's feet).
         boolean hasWidth = toolTags.getBoolean("Width++");
         boolean hasHeight = toolTags.getBoolean("Height++");
         int widthRange = breakRadius + (hasWidth ? 1 : 0);
@@ -53,7 +54,8 @@ public abstract class AOEHarvestTool extends HarvestTool {
 
         // we successfully destroyed a block. time to do AOE!
         int xMin = -widthRange, xMax = widthRange;
-        int yMin = -breakRadius, yMax = breakRadius + (hasHeight ? 2 : 0);
+        int yMin = hasHeight && PHConstruct.shiftHeightExpanderUp ? -breakRadius : -heightRange;
+        int yMax = hasHeight && PHConstruct.shiftHeightExpanderUp ? breakRadius + 2 : heightRange;
         int zMin = -breakDepth, zMax = breakDepth;
         switch (sideHit) {
             case 0:
