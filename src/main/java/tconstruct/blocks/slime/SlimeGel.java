@@ -50,7 +50,7 @@ public class SlimeGel extends TConstructBlock {
                         x + 0.5F,
                         y + 0.5F,
                         z + 0.5F,
-                        var9.stepSound.soundName,
+                        var9.stepSound.getStepResourcePath(),
                         (var9.stepSound.getVolume()) / 2.0F,
                         var9.stepSound.getPitch() * 0.65F);
             }
@@ -85,5 +85,24 @@ public class SlimeGel extends TConstructBlock {
     @Override
     public boolean isWood(IBlockAccess world, int x, int y, int z) {
         return true;
+    }
+
+    @Override
+    public void breakBlock(World world, int x, int y, int z, Block block, int meta) {
+        int radius = 4;
+        int margin = radius + 1;
+        if (world.checkChunksExist(x - margin, y - margin, z - margin, x + margin, y + margin, z + margin)) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dy = -radius; dy <= radius; dy++) {
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        Block neighbour = world.getBlock(x + dx, y + dy, z + dz);
+                        if (neighbour.isLeaves(world, x + dx, y + dy, z + dz)) {
+                            neighbour.beginLeavesDecay(world, x + dx, y + dy, z + dz);
+                        }
+                    }
+                }
+            }
+        }
+        super.breakBlock(world, x, y, z, block, meta);
     }
 }
