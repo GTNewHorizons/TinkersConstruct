@@ -8,6 +8,7 @@ import net.minecraft.util.MathHelper;
 
 import tconstruct.library.util.AoEExclusionList;
 import tconstruct.library.util.BlockSideHitListener;
+import tconstruct.util.config.PHConstruct;
 
 public abstract class AOEHarvestTool extends HarvestTool {
 
@@ -44,39 +45,52 @@ public abstract class AOEHarvestTool extends HarvestTool {
 
         int sideHit = BlockSideHitListener.getSideHit(player);
 
-        // Width++/Height++ expander modifiers enlarge the area by one block on each side of their axis
-        int widthRange = breakRadius + (toolTags.getBoolean("Width++") ? 1 : 0);
-        int heightRange = breakRadius + (toolTags.getBoolean("Height++") ? 1 : 0);
+        // Width++ expands horizontally by 1 on each side; Height++ adds +2 height (centered by default, or shifted
+        // upward on walls when configured so eye-level mining keeps the tunnel floor aligned with the player's feet).
+        boolean hasWidth = toolTags.getBoolean("Width++");
+        boolean hasHeight = toolTags.getBoolean("Height++");
+        int widthRange = breakRadius + (hasWidth ? 1 : 0);
+        int heightRange = breakRadius + (hasHeight ? 1 : 0);
 
         // we successfully destroyed a block. time to do AOE!
-        int xRange = widthRange;
-        int yRange = heightRange;
-        int zRange = breakDepth;
+        int xMin = -widthRange, xMax = widthRange;
+        int yMin = hasHeight && PHConstruct.shiftHeightExpanderUp ? -breakRadius : -heightRange;
+        int yMax = hasHeight && PHConstruct.shiftHeightExpanderUp ? breakRadius + 2 : heightRange;
+        int zMin = -breakDepth, zMax = breakDepth;
         switch (sideHit) {
             case 0:
             case 1: {
                 // floor/ceiling: width sits perpendicular to the player's facing, height runs along it
                 int facing = MathHelper.floor_double((player.rotationYaw * 4F) / 360F + 0.5D) & 3;
                 boolean facingZ = facing == 0 || facing == 2;
-                xRange = facingZ ? widthRange : heightRange;
-                yRange = breakDepth;
-                zRange = facingZ ? heightRange : widthRange;
+                int xRange = facingZ ? widthRange : heightRange;
+                int zRange = facingZ ? heightRange : widthRange;
+                xMin = -xRange;
+                xMax = xRange;
+                yMin = -breakDepth;
+                yMax = breakDepth;
+                zMin = -zRange;
+                zMax = zRange;
                 break;
             }
             case 2:
             case 3:
-                xRange = widthRange;
-                zRange = breakDepth;
+                xMin = -widthRange;
+                xMax = widthRange;
+                zMin = -breakDepth;
+                zMax = breakDepth;
                 break;
             case 4:
             case 5:
-                xRange = breakDepth;
-                zRange = widthRange;
+                xMin = -breakDepth;
+                xMax = breakDepth;
+                zMin = -widthRange;
+                zMax = widthRange;
                 break;
         }
 
-        for (int xPos = x - xRange; xPos <= x + xRange; xPos++) for (int yPos = y - yRange; yPos <= y + yRange; yPos++)
-            for (int zPos = z - zRange; zPos <= z + zRange; zPos++) {
+        for (int xPos = x + xMin; xPos <= x + xMax; xPos++)
+            for (int yPos = y + yMin; yPos <= y + yMax; yPos++) for (int zPos = z + zMin; zPos <= z + zMax; zPos++) {
                 // don't break the originally already broken block, duh
                 if (xPos == x && yPos == y && zPos == z) continue;
 
