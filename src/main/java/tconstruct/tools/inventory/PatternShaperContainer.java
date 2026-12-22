@@ -91,7 +91,7 @@ public class PatternShaperContainer extends Container {
                         if (blankPatternSlot.getHasStack() && blankPatternSlot.getStack().stackSize != 0) {
                             ItemStack stackCopy = stack.copy();
                             stackCopy.stackSize = 1;
-                            this.inventorySlots.get(1).putStack(stack.copy());
+                            this.inventorySlots.get(1).putStack(stackCopy);
                         }
                     }
                 }
