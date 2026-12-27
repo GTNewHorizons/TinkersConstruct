@@ -4,13 +4,13 @@ import java.util.ArrayList;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.inventory.GuiContainer;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.Slot;
+import net.minecraft.inventory.SlotCrafting;
 import net.minecraft.item.ItemStack;
 
 import codechicken.nei.api.IBookmarkContainerHandler;
-import tconstruct.tools.inventory.CraftingStationContainer;
-import tconstruct.tools.logic.CraftingStationLogic;
 
 public class NEITConstructBookmarkContainerHandler implements IBookmarkContainerHandler {
 
@@ -20,16 +20,15 @@ public class NEITConstructBookmarkContainerHandler implements IBookmarkContainer
 
     @Override
     public void pullBookmarkItemsFromContainer(GuiContainer guiContainer, ArrayList<ItemStack> bookmarkItems) {
-        CraftingStationLogic logic = ((CraftingStationContainer) guiContainer.inventorySlots).logic;
-        if (logic.getFirstInventory() == null) {
-            return;
-        }
-
         Container container = guiContainer.inventorySlots;
         for (ItemStack bookmarkItem : bookmarkItems) {
             int remaining = bookmarkItem.stackSize;
-            for (int i = magicNumber; i < container.inventorySlots.size() && remaining > 0; i++) {
-                ItemStack containerItem = container.getSlot(i).getStack();
+            for (int i = 0; i < container.inventorySlots.size() && remaining > 0; i++) {
+                Slot slot = container.getSlot(i);
+                if (slot.inventory instanceof InventoryPlayer || slot instanceof SlotCrafting) {
+                    continue;
+                }
+                ItemStack containerItem = slot.getStack();
                 if (containerItem != null && bookmarkItem.isItemEqual(containerItem)) {
                     remaining -= moveItems(guiContainer, i, Math.min(remaining, containerItem.stackSize));
                 }
