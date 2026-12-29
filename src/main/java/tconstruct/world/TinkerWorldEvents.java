@@ -121,7 +121,7 @@ public class TinkerWorldEvents {
             if (PHConstruct.uhcGhastDrops) {
                 for (EntityItem o : event.drops) {
                     if (o.getEntityItem().getItem() == Items.ghast_tear) {
-                        o.setEntityItemStack(new ItemStack(Items.gold_ingot, 1));
+                        o.setEntityItemStack(new ItemStack(Items.gold_ingot, o.getEntityItem().stackSize));
                     }
                 }
             } else {

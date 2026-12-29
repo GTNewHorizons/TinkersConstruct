@@ -1,7 +1,5 @@
 package tconstruct.smeltery.model;
 
-import net.minecraft.client.renderer.entity.RenderItem;
-import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
@@ -13,7 +11,6 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import tconstruct.library.ItemBlocklike;
 import tconstruct.smeltery.logic.CastingBasinLogic;
-import tconstruct.tools.entity.FancyEntityItem;
 
 /* Special renderer, only used for drawing tools */
 
@@ -36,15 +33,37 @@ public class CastingBasinSpecialRender extends TileEntitySpecialRenderer {
         if (stack != null) renderItem(logic, stack);
 
         stack = logic.getStackInSlot(1);
-        if (stack != null) renderItem(logic, stack);
+        if (stack != null) {
+            renderItem(logic, stack);
+        } else {
+            int castingDelay = logic.getCastingDelay();
+            int maxDelay = logic.getMaxCastingDelay();
+            if (castingDelay > 0 && maxDelay > 0 && logic.getRenderOffset() == 0) {
+                ItemStack output = logic.getRecipeOutput();
+                if (output != null) {
+                    // Basin stays opaque during cooling; the warm tint shows the heat.
+                    CastingRenderHelper.CoolingTint tint = CastingRenderHelper
+                            .computeCoolingTint(castingDelay, maxDelay);
+                    renderCoolingItem(logic, output, tint);
+                }
+            }
+        }
 
         GL11.glPopMatrix();
     }
 
     void renderItem(CastingBasinLogic logic, ItemStack stack) {
-        FancyEntityItem entityitem = new FancyEntityItem(logic.getWorldObj(), 0.0D, 0.0D, 0.0D, stack);
-        entityitem.getEntityItem().stackSize = 1;
-        entityitem.hoverStart = 0.0F;
+        renderItemInternal(logic, stack, false, 1f, 1f, 1f, 1f);
+    }
+
+    // Renders the cooling preview through the same entity render path as the finished item, so
+    // position and size always match.
+    void renderCoolingItem(CastingBasinLogic logic, ItemStack stack, CastingRenderHelper.CoolingTint tint) {
+        renderItemInternal(logic, stack, true, tint.r, tint.g, tint.b, 1f);
+    }
+
+    private void renderItemInternal(CastingBasinLogic logic, ItemStack stack, boolean fade, float r, float g, float b,
+            float alpha) {
         GL11.glPushMatrix();
         GL11.glTranslatef(1F, 0.675F, 1.0F);
 
@@ -68,9 +87,7 @@ public class CastingBasinSpecialRender extends TileEntitySpecialRenderer {
             GL11.glTranslatef(0F, -0.235F, -0.36F);
         }
 
-        RenderItem.renderInFrame = true;
-        RenderManager.instance.renderEntityWithPosYaw(entityitem, 0.0D, 0.0D, 0.0D, 0.0F, 0.0F);
-        RenderItem.renderInFrame = false;
+        CastingRenderHelper.renderItem(logic.getWorldObj(), stack, fade, r, g, b, alpha);
 
         GL11.glPopMatrix();
     }

@@ -53,22 +53,22 @@ public class StencilTableLogic extends InventoryLogic implements ISidedInventory
      */
 
     public void setSelectedPattern(ItemStack stack) {
-        selectedStack = stack;
-        if (stack == null) this.setInventorySlotContents(1, null);
+        selectedStack = findStencil(stack);
+        if (selectedStack == null) this.setInventorySlotContents(1, null);
         else {
             ItemStack stackBlank = this.getStackInSlot(0);
             if (stackBlank != null && stackBlank.stackSize > 0 && StencilBuilder.isBlank(stackBlank)) {
-                boolean warning = true;
-                for (ItemStack tempStack : StencilBuilder.instance.stencils.values()) {
-                    if (tempStack != null && stack.isItemEqual(tempStack)) {
-                        stack = tempStack.copy();
-                        warning = false;
-                        break;
-                    }
-                }
-                if (!warning) this.setInventorySlotContents(1, stack);
+                this.setInventorySlotContents(1, selectedStack.copy());
             }
         }
+    }
+
+    private static ItemStack findStencil(ItemStack stack) {
+        if (stack == null) return null;
+        for (ItemStack stencil : StencilBuilder.getStencils()) {
+            if (stencil != null && stack.isItemEqual(stencil)) return stencil.copy();
+        }
+        return null;
     }
 
     public void setSelectedPattern() {
@@ -80,7 +80,7 @@ public class StencilTableLogic extends InventoryLogic implements ISidedInventory
         super.setInventorySlotContents(slot, itemstack);
         if (slot == 0) {
             if (itemstack != null && StencilBuilder.isBlank(itemstack)) {
-                super.setInventorySlotContents(1, selectedStack);
+                super.setInventorySlotContents(1, ItemStack.copyItemStack(selectedStack));
             } else {
                 super.setInventorySlotContents(1, null);
             }

@@ -1,6 +1,7 @@
 package tconstruct.library.entity;
 
 import java.util.List;
+import java.util.UUID;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -20,6 +21,7 @@ import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.Constants;
 
 import cpw.mods.fml.common.network.ByteBufUtils;
 import cpw.mods.fml.common.registry.IEntityAdditionalSpawnData;
@@ -39,9 +41,9 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
     public static final String stoneSound = Reference.resource("stoneHit");
 
     public ItemStack returnStack;
-
     public boolean bounceOnNoDamage = true;
     public boolean defused = false; // if this is true it wont hit any entities anymore
+    private UUID ownerUUID;
 
     public ProjectileBase(World world) {
         super(world);
@@ -182,6 +184,13 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
     }
 
     public void onHitEntity(MovingObjectPosition movingobjectposition) {
+        // Early return if the entity is already dead
+        if (!movingobjectposition.entityHit.isEntityAlive()) {
+            if (!bounceOnNoDamage) this.setDead();
+            this.bounce();
+            return;
+        }
+
         NBTTagCompound tags = returnStack.getTagCompound().getCompoundTag("InfiTool");
         float speed = MathHelper
                 .sqrt_double(this.motionX * this.motionX + this.motionY * this.motionY + this.motionZ * this.motionZ);
@@ -221,6 +230,16 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
 
         // this is needed so really high scaling bow&arrow combinations don't get out of hand
         if (this instanceof ArrowEntity) damage = Math.max(0, damage - totalAttack / 2f);
+
+        // Owner player restoration
+        if (!this.worldObj.isRemote && this.shootingEntity == null && this.ownerUUID != null) {
+            // func_152378_a = get player by uuid
+            final EntityPlayer player = this.worldObj.func_152378_a(this.ownerUUID);
+            if (player != null) {
+                this.shootingEntity = player;
+                this.ownerUUID = null;
+            }
+        }
 
         boolean shotByPlayer = this.shootingEntity != null && this.shootingEntity instanceof EntityPlayer;
 
@@ -285,14 +304,7 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
         // and now we come to the part where we actually deal the damage!
         if (!dealDamage(damage, ammo, tags, movingobjectposition.entityHit)) {
             if (!bounceOnNoDamage) this.setDead();
-
-            // bounce off if we didn't deal damage
-            this.motionX *= -0.10000000149011612D;
-            this.motionY *= -0.10000000149011612D;
-            this.motionZ *= -0.10000000149011612D;
-            this.rotationYaw += 180.0F;
-            this.prevRotationYaw += 180.0F;
-            this.ticksInAir = 0;
+            this.bounce();
             return;
         }
         // we hit it, BURNNNNNN
@@ -318,6 +330,15 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
                 // this.shootingEntity = movingobjectposition.entityHit;
             }
         }
+    }
+
+    private void bounce() {
+        this.motionX *= -0.10000000149011612D;
+        this.motionY *= -0.10000000149011612D;
+        this.motionZ *= -0.10000000149011612D;
+        this.rotationYaw += 180.0F;
+        this.prevRotationYaw += 180.0F;
+        this.ticksInAir = 0;
     }
 
     // returns true if it was successful
@@ -607,6 +628,13 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
         tags.setTag("Throwable", this.returnStack.writeToNBT(new NBTTagCompound()));
         tags.setByte("onGround", (byte) (onGround ? 1 : 0));
         // tags.setBoolean("Retrieval", doNotRetrieve);
+
+        // Owner restoration
+        UUID uuid = this.shootingEntity != null ? this.shootingEntity.getUniqueID() : this.ownerUUID;
+        if (uuid != null) {
+            tags.setLong("OwnerUUIDMost", uuid.getMostSignificantBits());
+            tags.setLong("OwnerUUIDLeast", uuid.getLeastSignificantBits());
+        }
     }
 
     @Override
@@ -620,6 +648,12 @@ public abstract class ProjectileBase extends EntityArrow implements IEntityAddit
         // ensure that nothing can crash because something went wrong in the world...
         if (this.returnStack == null || !(this.returnStack.getItem() instanceof ToolCore)) {
             this.setDead();
+        }
+
+        // Owner restoration
+        if (tags.hasKey("OwnerUUIDMost", Constants.NBT.TAG_LONG)
+                && tags.hasKey("OwnerUUIDLeast", Constants.NBT.TAG_LONG)) {
+            this.ownerUUID = new UUID(tags.getLong("OwnerUUIDMost"), tags.getLong("OwnerUUIDLeast"));
         }
     }
 
