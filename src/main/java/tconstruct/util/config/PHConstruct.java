@@ -77,6 +77,12 @@ public class PHConstruct {
                 10,
                 "The maximum relative strength of the blocks in the aoe of the tool compared to the broken block to still mine them")
                 .getDouble(10);
+        shiftHeightExpanderUp = config.get(
+                "general",
+                "Shift Height Expander Upward",
+                false,
+                "When true, the Height++ expander on AOE tools shifts its extra height upward when mining walls (e.g. 3 above, 1 targeted, 1 below for a 5x5 hammer) so eye-level mining stays level with the floor.")
+                .getBoolean(false);
         craftEndstone = config.get("Difficulty Changes", "Allow creation of endstone", true).getBoolean(true);
         redstoneFaucet = config.get("Difficulty Changes", "Allow Faucets to be activated by Redstone", true)
                 .getBoolean(true);
@@ -512,6 +518,7 @@ public class PHConstruct {
     public static boolean disableAllRecipes;
     public static boolean craftingStationShiftClickToGrid;
     public static double HarvestToolAOERelativeStrength;
+    public static boolean shiftHeightExpanderUp;
 
     // Mobs
     public static int naturalSlimeSpawn;
