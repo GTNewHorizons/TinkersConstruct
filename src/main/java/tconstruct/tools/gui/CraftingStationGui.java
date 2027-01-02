@@ -149,7 +149,7 @@ public class CraftingStationGui extends GuiContainer implements INEIGuiHandler {
 
         // Add dump button if chest is connected
         this.buttonList.clear();
-        if (logic.chest != null) {
+        if (logic.chest != null && PHConstruct.craftingStationDumpButton) {
             this.buttonList.add(new GuiButtonDump(0, this.craftingLeft + 161, this.craftingTop + 5));
         }
     }

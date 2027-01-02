@@ -294,6 +294,12 @@ public class PHConstruct {
                 false,
                 "Use the classic crafting station layout with at most 10 visible inventory rows and scrolling for larger inventories, client-side only")
                 .getBoolean(false);
+        craftingStationDumpButton = config.get(
+                "Looks",
+                "craftingStationDumpButton",
+                true,
+                "Show the button that dumps the crafting station grid into the linked inventory, client-side only")
+                .getBoolean(true);
         craftingStationMinBookmarkColumns = config.getInt(
                 "craftingStationMinBookmarkColumns",
                 "Looks",
@@ -589,6 +595,7 @@ public class PHConstruct {
     public static boolean showTravellerAccessories;
     public static boolean enableTinkerInventoryTab;
     public static boolean classicCraftingStationLayout;
+    public static boolean craftingStationDumpButton;
     public static int craftingStationMinBookmarkColumns;
 
     // dimensionblacklist
